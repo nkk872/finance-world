@@ -4,8 +4,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const page = Math.max(1, Number(url.searchParams.get("page") || "1"));
-  const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || "30")));
+  const requestedPage = Number.parseInt(url.searchParams.get("page") || "1", 10);
+  const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "30", 10);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 100000) : 1;
+  const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 50) : 30;
   const query = (url.searchParams.get("q") || "").trim().replace(/[,*()]/g, " ").slice(0, 100);
   const category = (url.searchParams.get("category") || "").trim().slice(0, 40);
   const region = (url.searchParams.get("region") || "").trim().slice(0, 40);
