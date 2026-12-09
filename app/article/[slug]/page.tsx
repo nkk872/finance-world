@@ -15,31 +15,10 @@ export async function generateMetadata({searchParams}:Props):Promise<Metadata>{
  const image=safeUrl(p.image);
  return {title:title+" | Finance World",description,openGraph:{title,description,type:"article",publishedTime:p.publishedAt||undefined,...(image?{images:[image]}:{})},twitter:{card:image?"summary_large_image":"summary",title,description,...(image?{images:[image]}:{})}};
 }
-async function fetchOfficialArticle(url:string|null):Promise<{text:string;image:string|null}>{
- if(!url)return {text:"",image:null};
- try{
-  const u=new URL(url);
-  const officialHosts=["sec.gov","federalreserve.gov","ecb.europa.eu","imf.org","bis.org","worldbank.org","bankofcanada.ca","rbi.org.in","treasury.gov","bls.gov","bea.gov","oecd.org","finance.gov.au","gov.uk"];
-  if(!officialHosts.some(host=>u.hostname===host||u.hostname.endsWith("."+host)))return {text:"",image:null};
-  const response=await fetch(u.toString(),{headers:{"User-Agent":"FinanceWorld/1.0 (source-attributed financial reporting)","Accept":"text/html"},signal:AbortSignal.timeout(7000),next:{revalidate:1800}});
-  if(!response.ok)return {text:"",image:null};
-  const html=await response.text();
-  const metaImage=html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i)?.[1]
-    ||html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i)?.[1];
-  let image:string|null=null;
-  if(metaImage){try{image=safeUrl(new URL(metaImage,u).toString())}catch{}}
-  const article=html.match(/<article[\s\S]*?<\/article>/i)?.[0]||html.match(/<main[\s\S]*?<\/main>/i)?.[0]||"";
-  if(!article)return {text:"",image};
-  const text=article.replace(/<(script|style|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi," ").replace(/<br\s*\/?>/gi,"\n").replace(/<\/(p|h[1-6]|li|div)>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&#x27;/g,"'").replace(/\s+/g," ").trim().slice(0,24000);
-  return {text,image};
- }catch{return {text:"",image:null};}
-}
 export default async function ArticlePage({searchParams}:Props){
  const p=await searchParams,title=p.title||"Financial story",source=p.source||"Financial news source",original=safeUrl(p.url),image=safeUrl(p.image),published=p.publishedAt||"",summary=plain(p.summary||""),category=p.category||"Financial markets";
- const officialArticle=await fetchOfficialArticle(original);
- const officialText=officialArticle.text;
- const articleImage=image||officialArticle.image;
- const content=paragraphs(officialText||summary);
+ const articleImage=image;
+ const content=summary?[summary.slice(0,600)]:[];
 
  return <>
   <div className="topline"><div className="container topline-inner"><span>GLOBAL FINANCE • BUSINESS • ECONOMY</span><span>Finance World • Independent coverage</span></div></div>
@@ -52,14 +31,13 @@ export default async function ArticlePage({searchParams}:Props){
     <div className="article-byline"><span>Reporting source: <strong>{source.replace(/^www\./,"")}</strong></span>{published?<span><Clock3 size={14}/>{published}</span>:null}</div>
     <><ArticleImage className="article-cover" src={articleImage||fallbackImage(category)} fallback={fallbackImage(category)} alt={title}/>{!articleImage?<p className="meta">Illustrative category image — not a photograph from the original report.</p>:null}</>
     <section className="article-body">
-     <h2>What happened</h2>
-     {officialText?<p className="meta">Official public release • full source text reproduced with attribution</p>:null}
-     {content.length?content.map((part,i)=><p key={i}>{part}</p>):<p>This story has been identified by Finance World’s financial news monitoring service. The source feed did not provide a usable article summary, so we are not going to invent details. The key confirmed information currently available is the headline above and the source attribution below.</p>}
-     <h2>Why this story matters</h2>
+     <h2>Source-provided summary</h2>
+     {content.length?<><p className="meta">Brief excerpt supplied by the news feed. Read the publisher's original report for full details.</p>{content.map((part,i)=><p key={i}>{part}</p>)}</>:<p>This story was identified by Finance World’s news monitoring service. The source feed did not provide a usable summary, so we are showing the verified headline and source link rather than inventing details.</p>}
+     <h2>General context</h2>
      <p>{category==="Markets"?"Market developments can affect asset prices, investor expectations and the cost of capital. The significance depends on the details, market conditions and how investors respond.":category==="Economy"?"Economic data and policy decisions can influence inflation, employment, borrowing costs and growth. Their impact depends on the figures, the outlook and the response from policymakers.":category==="Banking"?"Banking and monetary-policy developments can affect lending conditions, deposits, credit availability and financial stability. The practical impact depends on the institutions and policy details involved.":category==="Crypto"?"Digital-asset developments can influence market liquidity, investor confidence, regulation and risk. Crypto assets can be highly volatile and the implications should be assessed against verified details.":"Business developments can affect company performance, competition, jobs, consumers and investor expectations. The wider impact depends on the facts and the company's financial position."}</p>
-     <h2>What to watch next</h2>
-     <p>Watch for official statements, updated financial data and further reporting from the named source. Finance World will update its coverage as additional verifiable information becomes available.</p>
-     <div className="article-note"><ShieldCheck size={18}/><div><strong>Source transparency</strong><p>This Finance World page keeps the reader on our website. Where permitted, it displays public official release text with attribution; otherwise it uses the available source summary and our own general context. We do not republish copyrighted publisher articles without permission.</p></div></div>
+     <h2>What readers should verify</h2>
+     <p>Check the original publication date, underlying figures, company or institution statements and any subsequent corrections. Financial developments can change quickly; this page is a news pointer, not a substitute for the publisher’s full reporting.</p>
+     <div className="article-note"><ShieldCheck size={18}/><div><strong>Source transparency</strong><p>This page displays only a brief source-feed excerpt and general context. It does not reproduce the publisher’s full article. The original publisher retains responsibility for its complete reporting and corrections.</p></div></div>
      {original?<div className="source-footer"><strong>Original source: {source.replace(/^www\./,"")}</strong><p>For source verification and the publisher’s complete report, you can open the original article. You can also continue browsing Finance World without leaving this page.</p><a className="original-link" href={original} target="_blank" rel="noopener noreferrer">Verify original source <ExternalLink size={16}/></a></div>:null}
     </section>
    </article><aside className="article-sidebar"><div className="sidebar-card"><span className="pill"><TrendingUp size={12}/> Finance World</span><h3>Understand the financial world</h3><p>Follow market developments, economic policy, banking, business and digital assets with source attribution and clear explanations.</p><Link href="/" className="article-side-link">Explore latest news <ExternalLink size={14}/></Link></div><div className="disclaimer">For information and education only. Nothing on this website is investment advice or a recommendation to buy or sell any asset.</div></aside></div>
