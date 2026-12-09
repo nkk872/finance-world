@@ -22,7 +22,28 @@ function articleHref(a:Article){
 export default function Home(){
  const [articles,setArticles]=useState<Article[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[category,setCategory]=useState("All"),[region,setRegion]=useState("All Regions"),[country,setCountry]=useState("All Countries"),[query,setQuery]=useState(""),[visibleCount,setVisibleCount]=useState(100),[searchArticles,setSearchArticles]=useState<Article[]>([]),[searchLoading,setSearchLoading]=useState(false),[searchError,setSearchError]=useState("");
  useEffect(()=>{let active=true;const load=async()=>{try{const res=await fetch("/api/news",{cache:"no-store"});const data=await res.json();if(!res.ok)throw new Error(data.error||"Financial news is temporarily unavailable.");if(active){setArticles(Array.isArray(data.articles)?data.articles:[]);setError("");}}catch(e){if(active)setError(e instanceof Error?e.message:"News feed unavailable.");}finally{if(active)setLoading(false);}};load();const timer=setInterval(load,10*60*1000);return()=>{active=false;clearInterval(timer);};},[]);
- useEffect(()=>{setSearchArticles([]);setSearchError("");setSearchLoading(false);},[query]);
+ useEffect(()=>{
+  const term=query.trim();
+  setSearchArticles([]);
+  setSearchError("");
+  if(term.length<2){setSearchLoading(false);return;}
+  const controller=new AbortController();
+  const timer=window.setTimeout(async()=>{
+   setSearchLoading(true);
+   try{
+    const params=new URLSearchParams({page:"1",limit:"50",q:term,category:"All"});
+    const response=await fetch("/api/archive?"+params.toString(),{cache:"no-store",signal:controller.signal});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Archive search is temporarily unavailable.");
+    if(!controller.signal.aborted)setSearchArticles(Array.isArray(data.articles)?data.articles:[]);
+   }catch(error){
+    if(!controller.signal.aborted)setSearchError(error instanceof Error?error.message:"Archive search is temporarily unavailable.");
+   }finally{
+    if(!controller.signal.aborted)setSearchLoading(false);
+   }
+  },300);
+  return ()=>{window.clearTimeout(timer);controller.abort();};
+ },[query]);
  const localSearchArticles=useMemo(()=>{const term=query.trim().toLowerCase().replace(/s$/, "");return term.length<2?articles:articles.filter(a=>(a.title+" "+a.category+" "+a.summary+" "+(a.region||"")+" "+(a.country||"")).toLowerCase().includes(term));},[articles,query]);
  const activeArticles=query.trim().length>=2?(searchArticles.length?searchArticles:localSearchArticles):articles;
  const filtered=useMemo(()=>activeArticles.filter(a=>(category==="All"||a.category===category)&&(region==="All Regions"||a.region===region)&&(country==="All Countries"||a.country===country)),[activeArticles,category,region,country]);
